@@ -24,6 +24,8 @@ def main():
     ap.add_argument("--model", required=True, help="Hugging Face model id")
     ap.add_argument("--prompts", default="data/prompts.csv")
     ap.add_argument("--max-new-tokens", type=int, default=350)
+    ap.add_argument("--dtype", default="float16", choices=["float16", "bfloat16", "float32"],
+                    help="float16 suits Kaggle T4 GPUs; use float32 if outputs look like gibberish")
     ap.add_argument("--limit", type=int, default=None, help="run only the first N prompts (for a quick test)")
     args = ap.parse_args()
 
@@ -31,9 +33,11 @@ def main():
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
     tok = AutoTokenizer.from_pretrained(args.model)
-    model = AutoModelForCausalLM.from_pretrained(
-        args.model, torch_dtype="auto", device_map="auto"
-    )
+    dtype = getattr(torch, args.dtype)
+    try:
+        model = AutoModelForCausalLM.from_pretrained(args.model, dtype=dtype, device_map="auto")
+    except TypeError:  # older transformers versions
+        model = AutoModelForCausalLM.from_pretrained(args.model, torch_dtype=dtype, device_map="auto")
     model.eval()
 
     df = pd.read_csv(args.prompts)
